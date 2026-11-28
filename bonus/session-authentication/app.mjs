@@ -51,7 +51,7 @@ export default async function authApp (app, opts) {
     if (!userId) return null
 
     if (Date.now() - request.session.get('authenticatedAt') >= ABSOLUTE_TIMEOUT) {
-      await request.session.destroy()
+      await request.session.regenerate()
       return null
     }
 

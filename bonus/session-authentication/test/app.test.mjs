@@ -225,3 +225,30 @@ test('the session expires after 8 hours even if the user is active', async (t) =
   const response = await client.request({ method: 'GET', url: '/profile' })
   t.assert.equal(response.statusCode, 303)
 })
+
+test('the login page works when the absolute timeout expires', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const app = await buildApp(t)
+  const client = browser(app)
+  await login(client)
+  const expiredCookie = client.jar.get(SESSION_COOKIE)
+
+  for (let minutes = 10; minutes < 8 * 60; minutes += 10) {
+    t.mock.timers.tick(10 * 60 * 1000)
+    await client.request({ method: 'GET', url: '/' })
+  }
+
+  // The first request after the absolute timeout is the login page
+  t.mock.timers.tick(10 * 60 * 1000)
+  const page = await client.request({ method: 'GET', url: '/login' })
+  t.assert.equal(page.statusCode, 200)
+  t.assert.ok(csrfToken(page))
+
+  const replay = await app.inject({
+    method: 'GET',
+    url: '/profile',
+    headers: { 'x-forwarded-proto': 'https' },
+    cookies: { [SESSION_COOKIE]: expiredCookie }
+  })
+  t.assert.equal(replay.statusCode, 303)
+})

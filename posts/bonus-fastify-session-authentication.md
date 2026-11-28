@@ -305,7 +305,7 @@ For local development, the `TLS_KEY` and `TLS_CERT` variables start the server w
 
 The `store` option is passed by the caller, so you can plug a persistent store, such as Redis, without touching the plugin.
 
-Pay attention when you choose one: since v11.2.0, `@fastify/session` requires the store to implement a `compareAndSet(sessionStoreId, expectedGeneration, session, callback)` method, besides `get`, `set` and `destroy`.
+Pay attention when you choose one: since v11.1.6, `@fastify/session` requires the store to implement a `compareAndSet(sessionStoreId, expectedGeneration, session, callback)` method, besides `get`, `set` and `destroy`.
 It prevents an in-flight request from resurrecting a session that another request has just destroyed or regenerated. Stores written for `express-session` don't have it, so they need a small adapter. Check the [store section](https://github.com/fastify/session#store) of the docs before picking one.
 
 The companion project keeps the default in-memory store to stay runnable without extra services, and that is the only production gap I left on purpose.
@@ -444,7 +444,7 @@ async function loadUser (request) {
   if (!userId) return null
 
   if (Date.now() - request.session.get('authenticatedAt') >= ABSOLUTE_TIMEOUT) {
-    await request.session.destroy()
+    await request.session.regenerate()
     return null
   }
 
@@ -463,7 +463,8 @@ app.get('/profile', { preHandler: requireUser }, async (request, reply) => {
 })
 ```
 
-`loadUser()` adds the missing absolute timeout: 8 hours after the login, the session is destroyed even if the user is active.
+`loadUser()` adds the missing absolute timeout: 8 hours after the login, the session is replaced by a new, empty one even if the user is active.
+Why `regenerate()` and not `destroy()`? Because `destroy()` sets `request.session` to `null`, and a route like `GET /login` still needs a session to store the CSRF secret right after. `regenerate()` drops all the data and gives the visitor a fresh anonymous session id, so the old cookie is useless anyway.
 It also reads the user from the repository at every request, so a deleted user loses access immediately, even with a valid session.
 
 If you have many private routes, you can register `requireUser` as an `onRequest` hook inside an [encapsulated plugin](https://backend.cafe/the-complete-guide-to-the-fastify-plugin-system) and put all the private routes there.
